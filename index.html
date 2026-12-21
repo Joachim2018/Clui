@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clui image editor</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Caveat:wght@400;700&family=Inter:wght@400;600;700&family=Lobster&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:ital,wght@0,400;0,800;1,400&family=Pacifico&family=Permanent+Marker&family=Playfair+Display:ital,wght@0,400;0,800;1,400&family=Roboto+Mono:wght@400;700&family=Space+Grotesk:wght@400;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="card topbar">
+  <h1 class="logo animate__animated animate__fadeInLeft">Clui<span>.</span></h1>
+  <div class="actions">
+    <label class="btn primary">Open image<input id="file" type="file" accept="image/*" hidden></label>
+    <button class="btn" id="undo" title="Ctrl+Z">Undo</button>
+    <button class="btn" id="redo" title="Ctrl+Y">Redo</button>
+    <select id="format" aria-label="Download format">
+      <option value="image/png">PNG</option><option value="image/jpeg">JPG</option><option value="image/webp">WebP</option>
+    </select>
+    <button class="btn accent" id="download">Download</button>
+  </div>
+</header>
+
+<main>
+  <aside class="card tools">
+    <nav class="tabs" role="tablist">
+      <button data-tab="background" class="active">Background</button>
+      <button data-tab="filters">Filters</button>
+      <button data-tab="crop">Crop</button>
+      <button data-tab="text">Text</button>
+      <button data-tab="shapes">Shapes</button>
+    </nav>
+
+    <section class="panel active" id="tab-background">
+      <div class="card sub">
+        <h2>Remove background</h2>
+        <button class="btn primary wide" id="removeBg">Remove background</button>
+        <button class="btn wide" id="restoreBg" hidden>Restore original</button>
+        <p class="hint">Uses Poof.bg. Each success costs 1 credit.</p>
+      </div>
+      <div class="card sub">
+        <h2>Solid colour</h2>
+        <canvas id="wheel" width="360" height="360" aria-label="Colour wheel"></canvas>
+        <label class="row">Brightness<input type="range" id="value" min="0" max="100" value="100"></label>
+        <div class="row"><input id="hex" value="#2a9d8f" maxlength="7" aria-label="Hex colour"><button class="btn" id="applyColor">Apply</button></div>
+        <div class="swatches" id="swatches"></div>
+        <button class="btn wide" id="clearBg">Transparent background</button>
+      </div>
+      <div class="card sub">
+        <h2>Pexels photos</h2>
+        <form class="row" id="searchForm"><input id="query" type="search" placeholder="beach, studio, city"><button class="btn">Search</button></form>
+        <div class="gallery" id="gallery"></div>
+        <button class="btn wide" id="more" hidden>Load more</button>
+        <p class="hint"><a href="https://www.pexels.com" target="_blank" rel="noopener">Photos provided by Pexels</a></p>
+      </div>
+    </section>
+
+    <section class="panel" id="tab-filters">
+      <div class="card sub"><h2>Presets</h2><div class="grid3" id="presets"></div></div>
+      <div class="card sub"><h2>Adjust photo</h2><div id="sliders"></div>
+        <button class="btn wide" id="resetFilters">Reset</button></div>
+    </section>
+
+    <section class="panel" id="tab-crop">
+      <div class="card sub"><h2>Crop</h2>
+        <p class="hint">Pick a ratio, drag the box or its corner, then apply.</p>
+        <div class="grid3" id="ratios"></div>
+        <button class="btn primary wide" id="applyCrop">Apply crop</button>
+        <button class="btn wide" id="cancelCrop">Cancel</button>
+      </div>
+    </section>
+
+    <section class="panel" id="tab-text">
+      <div class="card sub"><h2>Add text</h2>
+        <button class="btn primary wide" id="addText">Add text box</button>
+        <p class="hint">Select it on the image to change font, colour and motion.</p>
+      </div>
+    </section>
+
+    <section class="panel" id="tab-shapes">
+      <div class="card sub"><h2>Shapes</h2><div class="grid3" id="shapeButtons"></div></div>
+    </section>
+  </aside>
+
+  <section class="card stage-card">
+    <div class="stage" id="stage">
+      <div class="empty animate__animated animate__fadeInUp" id="empty">
+        <p class="empty-title">Drop an image here</p>
+        <p>or paste it, or use Open image. You can also start from a Pexels photo or a colour.</p>
+      </div>
+      <div class="canvas-wrap" id="wrap"><canvas id="canvas"></canvas><div id="motion"></div></div>
+      <div class="busy" id="busy" hidden><div class="spinner"></div><p>Removing background…</p></div>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </section>
+
+  <aside class="side">
+    <div class="card" id="props"></div>
+    <div class="card"><h2>Layers</h2><ul id="layers"></ul></div>
+  </aside>
+</main>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
