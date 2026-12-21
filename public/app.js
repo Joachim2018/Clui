@@ -1,7 +1,6 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const CFG = window.CLUI_CONFIG || {};
 const MAX_SIDE = 2400;
 const FONTS = ['Inter', 'Montserrat', 'Playfair Display', 'Merriweather', 'Space Grotesk', 'Roboto Mono', 'Bebas Neue', 'Anton', 'Lobster', 'Pacifico', 'Caveat', 'Permanent Marker'];
 const MOTIONS = ['none', 'bounce', 'flash', 'pulse', 'rubberBand', 'shakeX', 'swing', 'tada', 'wobble', 'heartBeat', 'bounceIn', 'fadeIn', 'fadeInUp', 'flipInX', 'zoomIn', 'slideInLeft', 'rollIn', 'jackInTheBox', 'lightSpeedInRight'];
@@ -381,43 +380,58 @@ for (const color of PALETTE) {
 $('#clearBg').onclick = () => { commit(); doc.bg = null; refresh(); };
 
 /* ---------- APIs ---------- */
-// Call the service directly; if the browser blocks it, use the local relay (server.js).
-async function callApi(direct, directOpts, proxy, proxyOpts, hasKey) {
-  const served = location.protocol.startsWith('http');
-  if (!hasKey) throw new Error('No API key. Copy config.example.js to config.js and add your keys.');
+// All requests go to our own backend (/api), which holds the API keys.
+async function callApi(url, options) {
   let res;
-  try {
-    res = await fetch(direct, directOpts);
-  } catch (e) {
-    const help = 'Could not reach the service. Check your connection. If it persists, run "node server.js" and open http://localhost:8000.';
-    if (!served) throw new Error(help);
-    res = await fetch(proxy, proxyOpts).catch(() => { throw new Error(help); });
-    if (res.status === 404) throw new Error(help);
-  }
+  try { res = await fetch(url, options); }
+  catch { throw new Error('Could not reach the Clui server. Open the app from its web address, or run "npm run dev".'); }
   if (!res.ok) {
-    const why = { 401: 'The API key was rejected.', 402: 'No Poof credits left.', 403: 'The API key was rejected.', 413: 'The image is too large.', 429: 'Too many requests. Wait a minute and retry.' }[res.status];
-    throw new Error(why || `The service returned error ${res.status}.`);
+    const data = await res.json().catch(() => ({}));
+    const fallback = res.status === 413 ? 'The image is too large.' : res.status === 404 ? 'The Clui backend was not found.' : `The server returned error ${res.status}.`;
+    throw Object.assign(new Error(data.error || fallback), { status: res.status });
   }
   return res;
 }
+function accessCode() {
+  let code = '';
+  try { code = sessionStorage.getItem('cluiCode') || ''; } catch {}
+  if (!code) code = (prompt('Enter your Clui access code') || '').trim();
+  try { sessionStorage.setItem('cluiCode', code); } catch {}
+  return code;
+}
 const toBlob = (c, type, q) => new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('Could not export the image.')), type, q));
+// The server accepts about 4.5 MB, so compress (and if needed shrink) the photo first.
+async function uploadBlob(source) {
+  let blob = await toBlob(source, 'image/webp', .92);
+  for (let k = 1; blob.type !== 'image/webp' || blob.size > 4e6; k *= .85) {
+    const c = el('canvas', { width: Math.round(source.width * k), height: Math.round(source.height * k) }), x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(source, 0, 0, c.width, c.height);
+    blob = await toBlob(c, 'image/jpeg', .9);
+    if (blob.size <= 4e6) break;
+  }
+  return blob;
+}
 $('#removeBg').onclick = async () => {
   const layer = photo();
   if (!layer) return status('Open an image first.', true);
+  const code = accessCode();
+  if (!code) return status('An access code is needed to remove backgrounds.', true);
   $('#busy').hidden = false; $('#removeBg').disabled = true; status('Sending the photo to Poof.bg…');
   try {
-    let blob = await toBlob(layer.original, 'image/png');
-    if (blob.size > 19e6) blob = await toBlob(layer.original, 'image/jpeg', .92);
-    const form = () => { const f = new FormData(); f.append('image_file', blob, blob.type === 'image/png' ? 'photo.png' : 'photo.jpg'); return f; };
-    const res = await callApi('https://api.poof.bg/v1/remove', { method: 'POST', headers: { 'x-api-key': CFG.POOF_API_KEY }, body: form() },
-      '/api/remove-bg', { method: 'POST', body: form() }, CFG.POOF_API_KEY);
+    const blob = await uploadBlob(layer.original);
+    const form = new FormData();
+    form.append('image_file', blob, 'photo.' + blob.type.split('/')[1]);
+    const res = await callApi('/api/remove-bg', { method: 'POST', headers: { 'x-clui-code': encodeURIComponent(code) }, body: form });
     const cut = await toCanvas(await res.blob());
     const target = doc.layers.find(l => l.id === layer.id);
     if (!target || target.original !== layer.original) return status('The photo changed while processing, so the result was discarded.', true);
     commit(); target.src = cut; selected = target.id;
     status('Background removed. Now pick a colour or a Pexels photo.');
     refresh();
-  } catch (e) { status(e.message, true); }
+  } catch (e) {
+    if (e.status === 401) try { sessionStorage.removeItem('cluiCode'); } catch {}
+    status(e.message, true);
+  }
   finally { $('#busy').hidden = true; $('#removeBg').disabled = false; }
 };
 $('#restoreBg').onclick = () => { const l = photo(); if (!l) return; commit(); l.src = l.original; refresh(); };
@@ -429,9 +443,7 @@ async function search(more) {
   const gallery = $('#gallery');
   if (!more) gallery.replaceChildren(el('p', { className: 'hint', textContent: 'Loading photos…' }));
   try {
-    const base = query ? `search?query=${encodeURIComponent(query)}&` : 'curated?';
-    const res = await callApi(`https://api.pexels.com/v1/${base}per_page=18&page=${page}`, { headers: { Authorization: CFG.PEXELS_API_KEY } },
-      `/api/pexels?query=${encodeURIComponent(query)}&page=${page}`, {}, CFG.PEXELS_API_KEY);
+    const res = await callApi(`/api/pexels?query=${encodeURIComponent(query)}&page=${page}`);
     const data = await res.json();
     if (no !== searchNo) return;
     if (!more) gallery.replaceChildren();
